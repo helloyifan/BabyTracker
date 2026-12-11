@@ -105,7 +105,7 @@ export default function App() {
         <ul>{events.map(item => <li key={item.id}>{new Date(item.occurred_at).toLocaleString()} — {item.payload.amount_ml ?? '—'} mL {item.payload.test ? '(test)' : ''}</li>)}</ul>
       </>}
     </> : <button onClick={async () => {
-      const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } })
+      const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: new URL(import.meta.env.BASE_URL, window.location.origin).href } })
       if (error) setMessage(error.message)
     }}>Sign in with Google</button>}
     {message && <p role="status">{message}</p>}
