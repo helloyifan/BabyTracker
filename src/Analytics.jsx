@@ -27,12 +27,16 @@ export default function Analytics({ supabase, baby, onBack }) {
   const [rows, setRows] = useState([])
   const [status, setStatus] = useState('loading')
   const [error, setError] = useState('')
+  const [editing, setEditing] = useState(null)
+  const [deleting, setDeleting] = useState(null)
+  const [working, setWorking] = useState(false)
+  const [actionError, setActionError] = useState('')
 
   useEffect(() => {
     if (!baby || !date) return
     let active = true
     async function load() {
-      setRows([]); setStatus('loading'); setError('')
+      setRows([]); setStatus('loading'); setError(''); setEditing(null); setDeleting(null); setActionError('')
       const [year, month, day] = date.split('-').map(Number)
       const start = new Date(year, month - 1, day)
       const end = new Date(year, month - 1, day + 1)
@@ -51,7 +55,49 @@ export default function Analytics({ supabase, baby, onBack }) {
     return () => { active = false }
   }, [supabase, baby?.id, baby?.household_id, date, tab])
 
-  const columns = tab === 'FEED' ? feedingColumns : diaperColumns
+  function beginEdit(row) {
+    const p = row.payload || {}
+    const d = new Date(row.occurred_at)
+    setDeleting(null); setActionError('')
+    setEditing({ row, time: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`, method: p.method || '', amount: p.amount_ml == null ? '' : String(p.amount_ml), duration: p.duration_minutes == null ? '' : String(p.duration_minutes), pee: p.pee || '', poop: p.poop || '', notes: p.notes || '' })
+  }
+  function editField(key, value) { setEditing(current => ({ ...current, [key]: value })); setActionError('') }
+  async function saveEdit(e) {
+    e.preventDefault()
+    if (!editing || working) return
+    const { row, method, amount, duration, pee, poop, notes } = editing
+    const validInteger = value => value === '' || (/^\d+$/.test(value) && Number.isSafeInteger(Number(value)) && Number(value) > 0)
+    if (!validInteger(amount) || !validInteger(duration)) return setActionError('Volume and duration must be positive whole numbers, or left blank.')
+    if (tab === 'DIAPER' && (!pee || !poop || (pee === 'none' && poop === 'none'))) return setActionError('Choose pee and poo amounts, with at least one other than None.')
+    if (!/^\d{2}:\d{2}$/.test(editing.time)) return setActionError('Enter a valid time.')
+    const [hours, minutes] = editing.time.split(':').map(Number)
+    const occurred = new Date(row.occurred_at)
+    occurred.setHours(hours, minutes)
+    const payload = { ...row.payload }
+    if (tab === 'FEED') {
+      if (method) payload.method = method; else delete payload.method
+      if (amount) payload.amount_ml = Number(amount); else delete payload.amount_ml
+      if (duration) payload.duration_minutes = Number(duration); else delete payload.duration_minutes
+    } else {
+      payload.pee = pee; payload.poop = poop
+      if (notes.trim()) payload.notes = notes.trim(); else delete payload.notes
+    }
+    setWorking(true); setActionError('')
+    const { data, error: err } = await supabase.from('events').update({ occurred_at: occurred.toISOString(), payload }).eq('id', row.id).eq('household_id', baby.household_id).eq('baby_id', baby.id).select('id, occurred_at, payload').maybeSingle()
+    setWorking(false)
+    if (err || !data) return setActionError(err?.message || 'This entry could not be updated. It may have been removed.')
+    setRows(current => current.map(item => item.id === row.id ? data : item).sort((a, b) => b.occurred_at.localeCompare(a.occurred_at) || b.id.localeCompare(a.id)))
+    setEditing(null)
+  }
+  async function deleteEntry() {
+    if (!deleting || working) return
+    setWorking(true); setActionError('')
+    const { data, error: err } = await supabase.from('events').delete().eq('id', deleting.id).eq('household_id', baby.household_id).eq('baby_id', baby.id).select('id').maybeSingle()
+    setWorking(false)
+    if (err || !data) return setActionError(err?.message || 'This entry could not be deleted. It may have already been removed.')
+    setRows(current => current.filter(row => row.id !== deleting.id)); setDeleting(null)
+  }
+  const columns = [...(tab === 'FEED' ? feedingColumns : diaperColumns), { id: 'actions', header: 'Actions', cell: ({ row }) => <div className="row-actions"><button type="button" disabled={working} aria-label="Edit entry" onClick={() => beginEdit(row.original)}>✎</button><button type="button" disabled={working} aria-label="Delete entry" onClick={() => { setEditing(null); setActionError(''); setDeleting(row.original) }}>🗑</button></div> }]
   const table = useReactTable({ data: rows, columns, getCoreRowModel: getCoreRowModel() })
   const totals = useMemo(() => rows.reduce((a, row) => {
     const p = row.payload || {}
@@ -66,13 +112,28 @@ export default function Analytics({ supabase, baby, onBack }) {
     <button className="back" type="button" onClick={onBack}>← Back</button>
     <div><span className="eyebrow">{baby.name} · Your records</span><h1>Analytics</h1><p>See the little moments, all together.</p></div>
     <div className="analytics-tabs" role="tablist" aria-label="Event type">
-      <button role="tab" aria-selected={tab === 'FEED'} onClick={() => setTab('FEED')}>Feeding</button>
-      <button role="tab" aria-selected={tab === 'DIAPER'} onClick={() => setTab('DIAPER')}>Pee / poo</button>
+      <button role="tab" disabled={working} aria-selected={tab === 'FEED'} onClick={() => setTab('FEED')}>Feeding</button>
+      <button role="tab" disabled={working} aria-selected={tab === 'DIAPER'} onClick={() => setTab('DIAPER')}>Pee / poo</button>
     </div>
-    <label className="analytics-date">Day<input type="date" value={date} onChange={e => setDate(e.target.value || today())} /></label>
+    <label className="analytics-date">Day<input type="date" disabled={working} value={date} onChange={e => setDate(e.target.value || today())} /></label>
     {status === 'loading' && <p role="status">Loading entries…</p>}
     {status === 'error' && <p className="error" role="alert">Couldn’t load entries: {error}</p>}
     {status === 'ready' && <>
+      {editing && <form className="edit-entry" onSubmit={saveEdit}>
+        <h2>Edit {tab === 'FEED' ? 'feeding' : 'diaper change'}</h2>
+        <label>Time<input type="time" required value={editing.time} onChange={e => editField('time', e.target.value)} /></label>
+        {tab === 'FEED' ? <>
+          <label>Method<select value={editing.method} onChange={e => editField('method', e.target.value)}><option value="">Not recorded</option>{editing.method && !methodLabel[editing.method] && <option value={editing.method}>{editing.method}</option>}{Object.entries(methodLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+          <label>Volume (mL)<input type="number" min="1" step="1" inputMode="numeric" value={editing.amount} onChange={e => editField('amount', e.target.value)} placeholder="Not recorded" /></label>
+          <label>Duration (minutes)<input type="number" min="1" step="1" inputMode="numeric" value={editing.duration} onChange={e => editField('duration', e.target.value)} placeholder="Not recorded" /></label>
+        </> : <>
+          {[['Pee','pee'],['Poo','poop']].map(([label, key]) => <label key={key}>{label}<select value={editing[key]} onChange={e => editField(key, e.target.value)}><option value="">Not recorded</option>{['none','little','medium','large'].map(value => <option key={value} value={value}>{value[0].toUpperCase() + value.slice(1)}</option>)}</select></label>)}
+          <label>Comment<textarea maxLength={500} value={editing.notes} onChange={e => editField('notes', e.target.value)} /></label>
+        </>}
+        {actionError && <p className="error" role="alert">{actionError}</p>}
+        <div className="edit-actions"><button type="button" onClick={() => { setEditing(null); setActionError('') }} disabled={working}>Cancel</button><button className="primary" disabled={working}>{working ? 'Saving…' : 'Save changes'}</button></div>
+      </form>}
+      {deleting && <div className="edit-entry" role="alertdialog" aria-labelledby="delete-title"><h2 id="delete-title">Delete this entry?</h2><p>This permanently removes the entry from the database.</p>{actionError && <p className="error" role="alert">{actionError}</p>}<div className="edit-actions"><button type="button" disabled={working} onClick={() => { setDeleting(null); setActionError('') }}>Cancel</button><button type="button" className="delete-confirm" disabled={working} onClick={deleteEntry}>{working ? 'Deleting…' : 'Delete entry'}</button></div></div>}
       <div className="table-scroll"><table className="analytics-table"><thead>{table.getHeaderGroups().map(group => <tr key={group.id}>{group.headers.map(header => <th key={header.id} scope="col">{flexRender(header.column.columnDef.header, header.getContext())}</th>)}</tr>)}</thead><tbody>{table.getRowModel().rows.map(row => <tr key={row.original.id}>{row.getVisibleCells().map(cell => <td key={cell.id}>{flexRender(cell.column.columnDef.cell ?? cell.column.columnDef.accessorFn, cell.getContext())}</td>)}</tr>)}</tbody></table></div>
       {!rows.length && <p className="analytics-empty">No {tab === 'FEED' ? 'feedings' : 'diaper changes'} recorded on this day.</p>}
       {tab === 'FEED' && <div className="analytics-summary"><h2>Day’s total</h2><dl><div><dt>Feeds</dt><dd>{rows.length}</dd></div><div><dt>Recorded volume</dt><dd>{totals.volume} mL</dd></div><div><dt>Breastfeeding</dt><dd>{totals.breast}</dd></div><div><dt>Bottle <span>(breast milk or formula)</span></dt><dd>{totals.bottle}</dd></div>{totals.other > 0 && <div><dt>Other / not recorded</dt><dd>{totals.other}</dd></div>}</dl><p>Volume includes recorded amounts only; direct breastfeeding volume isn’t measured here.</p></div>}
