@@ -4,6 +4,11 @@ import './app.css'
 const Analytics = lazy(() => import('./Analytics.jsx'))
 
 const supabase = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY)
+const localDateTime = () => {
+  const d = new Date()
+  const pad = n => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
 const methods = [
   { id: 'breastfeeding', title: 'Breastfeeding', description: 'Directly from the breast', icon: '♡' },
   { id: 'breast_milk_bottle', title: 'Bottle feeding', description: 'Breast milk in a bottle', icon: '◒' },
@@ -27,6 +32,10 @@ export default function App() {
   const [pee, setPee] = useState('none')
   const [poo, setPoo] = useState('none')
   const [diaperNote, setDiaperNote] = useState('')
+  const [emptyConfirmed, setEmptyConfirmed] = useState(false)
+  const [eventKind, setEventKind] = useState('FEED')
+  const [when, setWhen] = useState('now')
+  const [earlier, setEarlier] = useState('')
 
   useEffect(() => {
     let mounted = true
@@ -84,6 +93,18 @@ export default function App() {
     setBabies(prev => [...prev, data]); setName(''); chooseBaby(data.id)
   }
   const [householdForNew, setHouseholdForNew] = useState('')
+  function beginEvent(kind) {
+    setEventKind(kind); setWhen('now'); setEarlier(localDateTime()); setError(''); setPage('event-time')
+    if (kind === 'DIAPER') { setPee('none'); setPoo('none'); setDiaperNote(''); setEmptyConfirmed(false) }
+  }
+  function eventTimestamp() {
+    if (when === 'now') return new Date().toISOString()
+    const chosen = new Date(earlier)
+    if (!earlier || Number.isNaN(chosen.getTime()) || chosen.getTime() > Date.now()) {
+      setError('Choose a valid date and time that is not in the future.'); setPage('event-time'); return null
+    }
+    return chosen.toISOString()
+  }
   function startFeeding(id) {
     setMethod(id); setSides(''); setVolume(40); setMinutes(''); setError('')
     setPage(id === 'breastfeeding' ? 'sides' : 'volume')
@@ -92,19 +113,23 @@ export default function App() {
     const time = Number(minutes)
     if (!minutes || !Number.isFinite(time) || time <= 0) { setError('Enter a duration greater than zero.'); return }
     if (!baby || busy) return
+    const timestamp = eventTimestamp()
+    if (!timestamp) return
     setBusy(true); setError('')
     const payload = { method, duration_minutes: time, ...(method === 'breastfeeding' ? { breasts: sides } : { amount_ml: volume }) }
-    const { error: err } = await supabase.from('events').insert({ household_id: baby.household_id, baby_id: baby.id, event_type: 'FEED', occurred_at: new Date().toISOString(), payload })
+    const { error: err } = await supabase.from('events').insert({ household_id: baby.household_id, baby_id: baby.id, event_type: 'FEED', occurred_at: timestamp, payload })
     setBusy(false)
     if (err) { setError(err.message); return }
     setPage('saved')
   }
   async function saveDiaper() {
     if (!baby || busy) return
-    if (!pee || !poo || (pee === 'none' && poo === 'none')) { setError('Select an amount other than None for pee or poo.'); setPage('diaper'); return }
+    if (!pee || !poo || (pee === 'none' && poo === 'none' && !emptyConfirmed)) { setError('Confirm the empty diaper change before saving.'); setPage('diaper'); return }
+    const timestamp = eventTimestamp()
+    if (!timestamp) return
     setBusy(true); setError('')
     const payload = { pee, poop: poo, ...(diaperNote.trim() ? { notes: diaperNote.trim() } : {}) }
-    const { error: err } = await supabase.from('events').insert({ household_id: baby.household_id, baby_id: baby.id, event_type: 'DIAPER', occurred_at: new Date().toISOString(), payload })
+    const { error: err } = await supabase.from('events').insert({ household_id: baby.household_id, baby_id: baby.id, event_type: 'DIAPER', occurred_at: timestamp, payload })
     setBusy(false)
     if (err) { setError(err.message); return }
     setPage('diaper-saved')
@@ -121,14 +146,16 @@ export default function App() {
     </section> : <>
       {page === 'create' && <section className="content">{babies.length > 0 && back('select')}<div><span className="eyebrow">Getting started</span><h1>Who are we caring for?</h1><p>Add a baby to start tracking feeds and diapers.</p></div><form onSubmit={createBaby} className="stack"><label htmlFor="baby-name">Baby’s name</label><input id="baby-name" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Riley" maxLength="100" required />{households.length > 1 && <><label htmlFor="household">Household</label><select id="household" value={householdForNew || households[0].id} onChange={e => setHouseholdForNew(e.target.value)}>{households.map((h, i) => <option key={h.id} value={h.id}>Household {i + 1} ({h.id.slice(0, 8)})</option>)}</select></>}<button className="primary" disabled={busy}>{busy ? 'Adding…' : 'Create baby'}</button></form></section>}
       {page === 'select' && <section className="content">{baby && back('home')}<div><span className="eyebrow">Your family</span><h1>Choose a baby</h1><p>Who are you tracking today?</p></div><div className="choices">{babies.map(item => <button className="choice" key={item.id} onClick={() => chooseBaby(item.id)}><span className="choice-icon">♡</span><span><strong>{item.name}</strong><small>Household {households.findIndex(h => h.id === item.household_id) + 1}</small></span><span className="arrow">›</span></button>)}<button className="choice" onClick={() => setPage('create')}><span className="choice-icon">+</span><span><strong>Add a baby</strong></span><span className="arrow">›</span></button></div></section>}
-      {page === 'home' && baby && <section className="content"><div><span className="eyebrow">A little moment to log</span><h1>What would you like to track?</h1><p>Choose what happened and we’ll keep it simple.</p></div><div className="choices"><button className="choice" onClick={() => setPage('method')}><span className="choice-icon">◒</span><span><strong>Feeding</strong><small>Breast, breast milk, or formula</small></span><span className="arrow">›</span></button><button className="choice" onClick={() => { setPee('none'); setPoo('none'); setDiaperNote(''); setError(''); setPage('diaper') }}><span className="choice-icon">◡</span><span><strong>Pee or poop</strong><small>Log a diaper change</small></span><span className="arrow">›</span></button><button className="choice" onClick={() => setPage('analytics')}><span className="choice-icon">▤</span><span><strong>Analytics</strong><small>See feedings and diaper changes</small></span><span className="arrow">›</span></button></div></section>}
+      {page === 'home' && baby && <section className="content"><div><span className="eyebrow">A little moment to log</span><h1>What would you like to track?</h1><p>Choose what happened and we’ll keep it simple.</p></div><div className="choices"><button className="choice" onClick={() => beginEvent('FEED')}><span className="choice-icon">◒</span><span><strong>Feeding</strong><small>Breast, breast milk, or formula</small></span><span className="arrow">›</span></button><button className="choice" onClick={() => beginEvent('DIAPER')}><span className="choice-icon">◡</span><span><strong>Diaper change</strong><small>Record what you saw</small></span><span className="arrow">›</span></button><button className="choice" onClick={() => setPage('analytics')}><span className="choice-icon">▤</span><span><strong>Analytics</strong><small>See feedings and diaper changes</small></span><span className="arrow">›</span></button></div></section>}
       {page === 'analytics' && baby && <Suspense fallback={<section className="center"><p>Loading analytics…</p></section>}><Analytics supabase={supabase} baby={baby} onBack={() => setPage('home')} /></Suspense>}
-      {page === 'method' && <section className="content">{back('home')}<div><span className="eyebrow">Feeding · {baby?.name}</span><h1>How did baby feed?</h1><p>Choose one to continue.</p></div><div className="choices">{methods.map(m => <button className="choice" key={m.id} onClick={() => startFeeding(m.id)}><span className="choice-icon">{m.icon}</span><span><strong>{m.title}</strong><small>{m.description}</small></span><span className="arrow">›</span></button>)}</div></section>}
+      {page === 'event-time' && <section className="content">{back('home')}<div><span className="eyebrow">{eventKind === 'FEED' ? 'Feeding' : 'Diaper change'} · {baby?.name}</span><h1>When did it happen?</h1><p>Choose now or an earlier time.</p></div><fieldset className="when-options"><legend className="sr-label">When did it happen?</legend>{[['now', 'Now', 'Use the current time'], ['earlier', 'Earlier', 'Choose a date and time']].map(([value, label, description]) => <label className={`when-choice ${when === value ? 'is-selected' : ''}`} key={value}><input type="radio" name="event-time" value={value} checked={when === value} onChange={() => { setWhen(value); setError('') }} /><span><strong>{label}</strong><small>{description}</small></span></label>)}</fieldset>{when === 'earlier' && <label className="when-date">Date and time<input type="datetime-local" value={earlier} max={localDateTime()} onChange={e => { setEarlier(e.target.value); setError('') }} /></label>}<button className="primary" onClick={() => { if (!eventTimestamp()) return; setError(''); setPage(eventKind === 'FEED' ? 'method' : 'diaper') }}>Continue</button></section>}
+      {page === 'method' && <section className="content">{back('event-time')}<div><span className="eyebrow">Feeding · {baby?.name}</span><h1>How did baby feed?</h1><p>Choose one to continue.</p></div><div className="choices">{methods.map(m => <button className="choice" key={m.id} onClick={() => startFeeding(m.id)}><span className="choice-icon">{m.icon}</span><span><strong>{m.title}</strong><small>{m.description}</small></span><span className="arrow">›</span></button>)}</div></section>}
       {page === 'sides' && <section className="content">{back('method')}<div><span className="eyebrow">Breastfeeding · {baby?.name}</span><h1>One breast or both?</h1><p>Choose what worked for this feed.</p></div><div className="choices">{[['one','One breast'],['both','Both breasts']].map(([id,label]) => <button className="choice" key={id} onClick={() => { setSides(id); setPage('duration') }}><span><strong>{label}</strong></span><span className="arrow">›</span></button>)}</div></section>}
       {page === 'volume' && <section className="content">{back('method')}<div><span className="eyebrow">{title} · {baby?.name}</span><h1>How much did baby drink?</h1><p>Slide to choose the amount.</p></div><div className="volume"><div className="volume-value">{volume} <span>mL</span></div><input aria-label="Feeding volume in millilitres" type="range" min="0" max="100" step="5" value={volume} onChange={e => setVolume(Number(e.target.value))} /><div className="range-labels"><span>0 mL</span><span>100 mL</span></div></div><button className="primary" onClick={() => { if (volume <= 0) return setError('Choose an amount greater than zero.'); setError(''); setPage('duration') }}>Continue</button></section>}
       {page === 'duration' && <section className="content">{back(method === 'breastfeeding' ? 'sides' : 'volume')}<div><span className="eyebrow">{title} · {baby?.name}</span><h1>How long was the feed?</h1><p>Pick a time or enter your own.</p></div><div className="time-grid">{[5,10,15,20,30].map(n => <button key={n} className={`time-option ${Number(minutes) === n ? 'selected' : ''}`} aria-pressed={Number(minutes) === n} onClick={() => { setMinutes(String(n)); setError('') }}>{n} min</button>)}</div><label className="manual-label" htmlFor="minutes">Or enter minutes</label><input id="minutes" type="number" min="1" step="1" inputMode="numeric" value={minutes} onChange={e => { setMinutes(e.target.value); setError('') }} placeholder="Minutes" /><button className="primary" onClick={saveFeed} disabled={busy}>{busy ? 'Saving…' : 'Save feeding'}</button></section>}
       {page === 'saved' && <section className="center"><div className="welcome-icon">✓</div><div><span className="eyebrow">All done</span><h1>Feed logged</h1><p>{title}{method !== 'breastfeeding' ? ` · ${volume} mL` : ''} · {minutes} minutes</p></div><button className="primary" onClick={() => setPage('home')}>Back to home</button></section>}
-      {page === 'diaper' && <section className="content">{back('home')}<div><span className="eyebrow">Diaper change · {baby?.name}</span><h1>How was the diaper?</h1><p>Choose an amount for each.</p></div>{[['Pee', pee, setPee], ['Poo', poo, setPoo]].map(([label, value, select]) => <fieldset className="diaper-group" key={label}><legend>{label}</legend><div className="diaper-grid">{['none', 'little', 'medium', 'large'].map(amount => <button type="button" key={amount} className={`time-option ${value === amount ? 'selected' : ''}`} aria-pressed={value === amount} onClick={() => { select(amount); setError('') }}>{amount[0].toUpperCase() + amount.slice(1)}</button>)}</div></fieldset>)}<button className="primary" onClick={() => { if (!pee || !poo || (pee === 'none' && poo === 'none')) return setError('Select an amount other than None for pee or poo.'); setError(''); setPage('diaper-note') }}>Continue</button></section>}
+      {page === 'diaper' && <section className="content">{back('event-time')}<div><span className="eyebrow">Diaper change · {baby?.name}</span><h1>How was the diaper?</h1><p>Choose an amount for each.</p></div>{[['Pee', pee, setPee], ['Poo', poo, setPoo]].map(([label, value, select]) => <fieldset className="diaper-group" key={label}><legend>{label}</legend><div className="diaper-grid">{['none', 'little', 'medium', 'large'].map(amount => <button type="button" key={amount} className={`time-option ${value === amount ? 'selected' : ''}`} aria-pressed={value === amount} onClick={() => { select(amount); setError('') }}>{amount[0].toUpperCase() + amount.slice(1)}</button>)}</div></fieldset>)}<button className="primary" onClick={() => { if (!pee || !poo) return setError('Choose an amount for pee and poo.'); setError(''); if (pee === 'none' && poo === 'none') { setPage('diaper-empty'); return } setEmptyConfirmed(false); setPage('diaper-note') }}>Continue</button></section>}
+      {page === 'diaper-empty' && <section className="content">{back('diaper')}<div><span className="eyebrow">Diaper change · {baby?.name}</span><h1>Log an empty diaper?</h1><p>Both pee and poo are set to None. You can still record a diaper change if that’s what you saw.</p></div><button className="primary" onClick={() => { setEmptyConfirmed(true); setError(''); setPage('diaper-note') }}>Yes, log empty diaper</button><button className="back" onClick={() => { setEmptyConfirmed(false); setPage('diaper') }}>Go back and change amounts</button></section>}
       {page === 'diaper-note' && <section className="content">{back('diaper')}<div><span className="eyebrow">Diaper change · {baby?.name}</span><h1>Anything else to add?</h1><p>A short note is optional.</p></div><label className="manual-label" htmlFor="diaper-note">Comment</label><textarea id="diaper-note" value={diaperNote} onChange={e => setDiaperNote(e.target.value)} maxLength={500} placeholder="Add a note…" rows={4} /><button className="primary" onClick={saveDiaper} disabled={busy}>{busy ? 'Saving…' : 'Save diaper change'}</button></section>}
       {page === 'diaper-saved' && <section className="center"><div className="welcome-icon">✓</div><div><span className="eyebrow">All done</span><h1>Diaper change logged</h1><p>Pee: {pee} · Poo: {poo}</p></div><button className="primary" onClick={() => setPage('home')}>Back to home</button></section>}
       <footer><button className="signout" onClick={async () => { const { error: err } = await supabase.auth.signOut(); if (err) setError(err.message) }}>Sign out</button></footer>

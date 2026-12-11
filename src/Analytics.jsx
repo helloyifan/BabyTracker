@@ -68,7 +68,7 @@ export default function Analytics({ supabase, baby, onBack }) {
     const { row, method, amount, duration, pee, poop, notes } = editing
     const validInteger = value => value === '' || (/^\d+$/.test(value) && Number.isSafeInteger(Number(value)) && Number(value) > 0)
     if (!validInteger(amount) || !validInteger(duration)) return setActionError('Volume and duration must be positive whole numbers, or left blank.')
-    if (tab === 'DIAPER' && (!pee || !poop || (pee === 'none' && poop === 'none'))) return setActionError('Choose pee and poo amounts, with at least one other than None.')
+    if (tab === 'DIAPER' && (!pee || !poop || (pee === 'none' && poop === 'none' && !(row.payload?.pee === 'none' && row.payload?.poop === 'none')))) return setActionError('To log an empty diaper, create a new diaper change and confirm it.')
     if (!/^\d{2}:\d{2}$/.test(editing.time)) return setActionError('Enter a valid time.')
     const [hours, minutes] = editing.time.split(':').map(Number)
     const occurred = new Date(row.occurred_at)
@@ -113,7 +113,7 @@ export default function Analytics({ supabase, baby, onBack }) {
     <div><span className="eyebrow">{baby.name} · Your records</span><h1>Analytics</h1><p>See the little moments, all together.</p></div>
     <div className="analytics-tabs" role="tablist" aria-label="Event type">
       <button role="tab" disabled={working} aria-selected={tab === 'FEED'} onClick={() => setTab('FEED')}>Feeding</button>
-      <button role="tab" disabled={working} aria-selected={tab === 'DIAPER'} onClick={() => setTab('DIAPER')}>Pee / poo</button>
+      <button role="tab" disabled={working} aria-selected={tab === 'DIAPER'} onClick={() => setTab('DIAPER')}>Diaper changes</button>
     </div>
     <label className="analytics-date">Day<input type="date" disabled={working} value={date} onChange={e => setDate(e.target.value || today())} /></label>
     {status === 'loading' && <p role="status">Loading entries…</p>}
