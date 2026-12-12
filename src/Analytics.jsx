@@ -107,6 +107,17 @@ function DayRecords({ supabase, baby, date, tab }) {
     return a
   }, { volume: 0, breast: 0, bottle: 0, other: 0 }), [rows])
 
+  const diaperTotals = useMemo(() => rows.reduce((counts, row) => {
+    const { pee, poop } = row.payload || {}
+    const valid = ['none', 'little', 'medium', 'large']
+    if (!valid.includes(pee) || !valid.includes(poop)) counts.other++
+    else if (pee !== 'none' && poop !== 'none') counts.both++
+    else if (pee !== 'none') counts.pee++
+    else if (poop !== 'none') counts.poop++
+    else counts.empty++
+    return counts
+  }, { pee: 0, poop: 0, both: 0, empty: 0, other: 0 }), [rows])
+
   return <section className="daily-section">
     <h2>{tab === 'FEED' ? 'Feeding' : 'Diaper changes'}</h2>
     {status === 'loading' && <p role="status">Loading entries…</p>}
@@ -129,6 +140,7 @@ function DayRecords({ supabase, baby, date, tab }) {
       {deleting && <div className="edit-entry" role="alertdialog" aria-labelledby="delete-title"><h2 id="delete-title">Delete this entry?</h2><p>This permanently removes the entry from the database.</p>{actionError && <p className="error" role="alert">{actionError}</p>}<div className="edit-actions"><button type="button" disabled={working} onClick={() => { setDeleting(null); setActionError('') }}>Cancel</button><button type="button" className="delete-confirm" disabled={working} onClick={deleteEntry}>{working ? 'Deleting…' : 'Delete entry'}</button></div></div>}
       <div className="table-scroll"><table className="analytics-table"><thead>{table.getHeaderGroups().map(group => <tr key={group.id}>{group.headers.map(header => <th key={header.id} scope="col">{flexRender(header.column.columnDef.header, header.getContext())}</th>)}</tr>)}</thead><tbody>{table.getRowModel().rows.map(row => <tr key={row.original.id}>{row.getVisibleCells().map(cell => <td key={cell.id}>{flexRender(cell.column.columnDef.cell ?? cell.column.columnDef.accessorFn, cell.getContext())}</td>)}</tr>)}</tbody></table></div>
       {!rows.length && <p className="analytics-empty">No {tab === 'FEED' ? 'feedings' : 'diaper changes'} recorded on this day.</p>}
+      {tab === 'DIAPER' && <div className="analytics-summary"><h2>Day’s total</h2><dl><div><dt>Diaper changes</dt><dd>{rows.length}</dd></div><div><dt>Pee only</dt><dd>{diaperTotals.pee}</dd></div><div><dt>Poo only</dt><dd>{diaperTotals.poop}</dd></div><div><dt>Pee and poo</dt><dd>{diaperTotals.both}</dd></div><div><dt>Empty</dt><dd>{diaperTotals.empty}</dd></div>{diaperTotals.other > 0 && <div><dt>Not fully recorded</dt><dd>{diaperTotals.other}</dd></div>}</dl><p>Each diaper change counts once. Incomplete or unrecognized records are shown as not fully recorded.</p></div>}
       {tab === 'FEED' && <div className="analytics-summary"><h2>Day’s total</h2><dl><div><dt>Feeds</dt><dd>{rows.length}</dd></div><div><dt>Recorded volume</dt><dd>{totals.volume} mL</dd></div><div><dt>Breastfeeding</dt><dd>{totals.breast}</dd></div><div><dt>Bottle <span>(breast milk or formula)</span></dt><dd>{totals.bottle}</dd></div>{totals.other > 0 && <div><dt>Other / not recorded</dt><dd>{totals.other}</dd></div>}</dl><p>Volume includes recorded amounts only; direct breastfeeding volume isn’t measured here.</p></div>}
     </>}
   </section>
@@ -137,10 +149,11 @@ function DayRecords({ supabase, baby, date, tab }) {
 export default function Analytics({ supabase, baby, onBack }) {
   const [date, setDate] = useState(today)
   const [view, setView] = useState('day')
+  const [tab, setTab] = useState('FEED')
   if (view === 'trends') return <section className="content analytics">
     <button className="back" type="button" onClick={() => setView('day')}>← Analytics</button>
     <div><span className="eyebrow">{baby.name} · Your records</span><h1>Trends</h1><p>See how feeding and diaper changes vary over time.</p></div>
-    <FeedingTrends supabase={supabase} baby={baby} onDay={day => { setDate(day); setView('day') }} />
+    <FeedingTrends supabase={supabase} baby={baby} onDay={(day, type) => { setDate(day); setTab(type); setView('day') }} />
   </section>
   return <section className="content analytics">
     <button className="back" type="button" onClick={onBack}>← Back</button>
@@ -148,7 +161,7 @@ export default function Analytics({ supabase, baby, onBack }) {
     <button className="trends-feature" type="button" onClick={() => setView('trends')}><span><strong>Trends</strong><small>See feeding and diaper changes over time</small></span><span>Explore →</span></button>
     <h2 className="daily-heading">Daily activity</h2>
     <label className="analytics-date">Day<input type="date" value={date} onChange={e => setDate(e.target.value || today())} /></label>
-    <DayRecords supabase={supabase} baby={baby} date={date} tab="FEED" />
-    <DayRecords supabase={supabase} baby={baby} date={date} tab="DIAPER" />
+    <div className="analytics-tabs" role="group" aria-label="Daily activity type"><button type="button" aria-pressed={tab === 'FEED'} onClick={() => setTab('FEED')}>Feeding</button><button type="button" aria-pressed={tab === 'DIAPER'} onClick={() => setTab('DIAPER')}>Diaper changes</button></div>
+    <DayRecords key={tab} supabase={supabase} baby={baby} date={date} tab={tab} />
   </section>
 }
