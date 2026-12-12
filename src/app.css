@@ -8,7 +8,7 @@
 /* A brief confirmation after a successful save. */
 .app-card { position: relative; overflow: hidden; }
 .save-wipe { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; pointer-events: none; color: #345342; }
-.save-wipe::before { content: ""; position: absolute; inset: 0 -40% 0 -15%; background: #b5e1c4; clip-path: polygon(0 0, 92% 0, 100% 100%, 8% 100%); }
+.save-wipe::before { content: ""; position: absolute; inset: 0 -4%; background: #b5e1c4; clip-path: polygon(0 0, 90% 0, 100% 100%, 10% 100%); }
 .save-wipe strong { position: relative; font-size: 2rem; letter-spacing: -.03em; }
 .save-wipe-emoji { position: absolute; font-size: 2.75rem; }
 .emoji-1 { left: 15%; top: 20%; rotate: -22deg; }
