@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 import './app.css'
 import HouseholdOnboarding from './features/household/HouseholdOnboarding.jsx'
 import HouseholdSettings from './features/household/HouseholdSettings.jsx'
+import ManageBabies from './features/babies/ManageBabies.jsx'
 const Analytics = lazy(() => import('./Analytics.jsx'))
 
 const supabase = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY)
@@ -60,14 +61,15 @@ export default function App() {
       setLoading(true); setError('')
       const [householdResult, babyResult] = await Promise.all([
         supabase.from('households').select('id, name, join_code, created_at').order('created_at'),
-        supabase.from('babies').select('id, name, household_id, created_at').order('created_at'),
+        supabase.from('babies').select('id, name, household_id, created_at, archived_at').order('created_at'),
       ])
       if (!active) return
       const err = householdResult.error || babyResult.error
       if (err) { setError(err.message); setLoading(false); return }
       setHouseholds(householdResult.data); setBabies(babyResult.data)
       const saved = localStorage.getItem(`babytracker-selected-${session.user.id}`)
-      const initial = babyResult.data.find(b => b.id === saved) || babyResult.data[0]
+      const activeBabies = babyResult.data.filter(b => !b.archived_at)
+      const initial = activeBabies.find(b => b.id === saved) || activeBabies[0]
       setSelected(initial?.id || '')
       setPage(householdResult.data.length ? (initial ? 'home' : 'create') : 'onboarding')
       setLoading(false)
@@ -88,7 +90,20 @@ export default function App() {
   }, [session?.user?.id, households.length])
   const refreshHousehold = () => setRefreshKey(key => key + 1)
 
-  const baby = babies.find(item => item.id === selected)
+  const activeBabies = babies.filter(item => !item.archived_at)
+  const baby = activeBabies.find(item => item.id === selected)
+  function updateBaby(updated) {
+    setBabies(items => items.map(item => item.id === updated.id ? updated : item))
+    if (updated.archived_at && updated.id === selected) {
+      const next = activeBabies.find(item => item.id !== updated.id)
+      setSelected(next?.id || '')
+      if (next) localStorage.setItem(`babytracker-selected-${session.user.id}`, next.id)
+      else localStorage.removeItem(`babytracker-selected-${session.user.id}`)
+    } else if (!updated.archived_at && !selected) {
+      setSelected(updated.id)
+      localStorage.setItem(`babytracker-selected-${session.user.id}`, updated.id)
+    }
+  }
   function chooseBaby(id) {
     setSelected(id); localStorage.setItem(`babytracker-selected-${session.user.id}`, id); setPage('home'); setError('')
   }
@@ -155,9 +170,10 @@ export default function App() {
       <p className="privacy">A simple space for your family.</p>
     </section> : <>
       {page === 'onboarding' && <HouseholdOnboarding supabase={supabase} onChanged={refreshHousehold} />}
-      {page === 'settings' && households[0] && <HouseholdSettings supabase={supabase} household={households[0]} userId={session.user.id} onChanged={refreshHousehold} onBack={() => setPage(baby ? 'home' : 'create')} onAddBaby={() => setPage(babies.length ? 'select' : 'create')} />}
-      {page === 'create' && <section className="content">{back(babies.length > 0 ? 'select' : 'settings')}<div><span className="eyebrow">Getting started</span><h1>Who are we caring for?</h1><p>Add a baby to start tracking feeds and diapers.</p></div><form onSubmit={createBaby} className="stack"><label htmlFor="baby-name">Baby’s name</label><input id="baby-name" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Riley" maxLength="100" required /><button className="primary" disabled={busy}>{busy ? 'Adding…' : 'Create baby'}</button></form></section>}
-      {page === 'select' && <section className="content">{baby && back('home')}<div><span className="eyebrow">Your family</span><h1>Choose a baby</h1><p>Who are you tracking today?</p></div><div className="choices">{babies.map(item => <button className="choice" key={item.id} onClick={() => chooseBaby(item.id)}><span className="choice-icon">♡</span><span><strong>{item.name}</strong><small>Household {households.findIndex(h => h.id === item.household_id) + 1}</small></span><span className="arrow">›</span></button>)}<button className="choice" onClick={() => setPage('create')}><span className="choice-icon">+</span><span><strong>Add a baby</strong></span><span className="arrow">›</span></button></div></section>}
+      {page === 'settings' && households[0] && <HouseholdSettings supabase={supabase} household={households[0]} userId={session.user.id} onChanged={refreshHousehold} onBack={() => setPage(baby ? 'home' : 'create')} onAddBaby={() => setPage('manage-babies')} />}
+      {page === 'manage-babies' && <ManageBabies supabase={supabase} babies={babies} onChanged={updateBaby} onBack={() => setPage('settings')} onAdd={() => setPage('create')} />}
+      {page === 'create' && <section className="content">{back('manage-babies')}<div><span className="eyebrow">Getting started</span><h1>Who are we caring for?</h1><p>Add a baby to start tracking feeds and diapers.</p></div><form onSubmit={createBaby} className="stack"><label htmlFor="baby-name">Baby’s name</label><input id="baby-name" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Riley" maxLength="100" required /><button className="primary" disabled={busy}>{busy ? 'Adding…' : 'Create baby'}</button></form></section>}
+      {page === 'select' && <section className="content">{baby && back('home')}<div><span className="eyebrow">Your family</span><h1>Choose a baby</h1><p>Who are you tracking today?</p></div><div className="choices">{activeBabies.map(item => <button className="choice" key={item.id} onClick={() => chooseBaby(item.id)}><span className="choice-icon">♡</span><span><strong>{item.name}</strong><small>Household {households.findIndex(h => h.id === item.household_id) + 1}</small></span><span className="arrow">›</span></button>)}<button className="choice" onClick={() => setPage('create')}><span className="choice-icon">+</span><span><strong>Add a baby</strong></span><span className="arrow">›</span></button></div></section>}
       {page === 'home' && baby && <section className="content"><div><span className="eyebrow">A little moment to log</span><h1>What would you like to track?</h1><p>Choose what happened and we’ll keep it simple.</p></div><div className="choices"><button className="choice" onClick={() => beginEvent('FEED')}><span className="choice-icon">◒</span><span><strong>Feeding</strong><small>Breast, breast milk, or formula</small></span><span className="arrow">›</span></button><button className="choice" onClick={() => beginEvent('DIAPER')}><span className="choice-icon">◡</span><span><strong>Diaper change</strong><small>Record what you saw</small></span><span className="arrow">›</span></button><button className="choice" onClick={() => setPage('analytics')}><span className="choice-icon">▤</span><span><strong>Analytics</strong><small>See feedings and diaper changes</small></span><span className="arrow">›</span></button></div></section>}
       {page === 'analytics' && baby && <Suspense fallback={<section className="center"><p>Loading analytics…</p></section>}><Analytics supabase={supabase} baby={baby} onBack={() => setPage('home')} /></Suspense>}
       {page === 'event-time' && <section className="content">{back('home')}<div><span className="eyebrow">{eventKind === 'FEED' ? 'Feeding' : 'Diaper change'} · {baby?.name}</span><h1>When did it happen?</h1><p>Choose now or an earlier time.</p></div><fieldset className="when-options"><legend className="sr-label">When did it happen?</legend>{[['now', 'Now', 'Use the current time'], ['earlier', 'Earlier', 'Choose a date and time']].map(([value, label, description]) => <label className={`when-choice ${when === value ? 'is-selected' : ''}`} key={value}><input type="radio" name="event-time" value={value} checked={when === value} onChange={() => { setWhen(value); setError('') }} /><span><strong>{label}</strong><small>{description}</small></span></label>)}</fieldset>{when === 'earlier' && <label className="when-date">Date and time<input type="datetime-local" value={earlier} max={localDateTime()} onChange={e => { setEarlier(e.target.value); setError('') }} /></label>}<button className="primary" onClick={() => { if (!eventTimestamp()) return; setError(''); setPage(eventKind === 'FEED' ? 'method' : 'diaper') }}>Continue</button></section>}
