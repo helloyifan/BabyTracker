@@ -27,7 +27,7 @@ export default function SaveCelebration({ kind, onComplete }) {
           className={`confetti-piece confetti-${i + 1}`}
           initial={{ opacity: 0, scale: 0.2 }}
           animate={{ opacity: [0, 0, 1, 1, 0], scale: [0.2, 0.2, 1, 1, 1], x: [0, 0, x, x, x], y: [0, 0, y, y, y], rotate: [0, 0, 180, 180, 220] }}
-          transition={{ duration: 1.4, times: [0, 0.2, 0.5, 0.72, 1], ease: 'easeOut' }}>{kind === 'DIAPER' ? '💩' : ''}</m.span>)}
+          transition={{ duration: 1.4, times: [0, 0.2, 0.5, 0.72, 1], ease: 'easeOut' }}>{kind === 'DIAPER' ? '💩' : '🍼'}</m.span>)}
       </div>
     </m.div>
   </LazyMotion>

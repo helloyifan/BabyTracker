@@ -23,4 +23,4 @@
 .confetti-piece:nth-child(4n+2) { background: #f4e9a3; }
 .confetti-piece:nth-child(4n+3) { background: #dc8491; }
 .confetti-piece:nth-child(4n) { background: #7faad1; }
-.save-wipe-diaper .confetti-piece { background: transparent; width: auto; height: auto; font-size: 25px; line-height: 1; }
+.save-wipe .confetti-piece { background: transparent; width: auto; height: auto; font-size: 25px; line-height: 1; }
