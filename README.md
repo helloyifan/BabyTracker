@@ -30,7 +30,7 @@ Analytics uses the browser's local calendar day and time zone. The analytics scr
 
 ## Working on features
 
-When completing a new feature, commit its source and related documentation changes to the BabyTracker repository. Keep unrelated local changes out of the commit. Publishing the built site is a separate step.
+When completing a new feature, commit its source and related documentation changes to the BabyTracker repository. Keep unrelated local changes out of the commit. Push each commit to the BabyTracker remote after committing. Publishing the built site is a separate step.
 
 ## Build and deployment
 
