@@ -139,13 +139,13 @@ export default function Analytics({ supabase, baby, onBack }) {
   const [view, setView] = useState('day')
   if (view === 'trends') return <section className="content analytics">
     <button className="back" type="button" onClick={() => setView('day')}>← Analytics</button>
-    <div><span className="eyebrow">{baby.name} · Your records</span><h1>Feeding trends</h1><p>See how feeds change over time.</p></div>
+    <div><span className="eyebrow">{baby.name} · Your records</span><h1>Trends</h1><p>See how feeding and diaper changes vary over time.</p></div>
     <FeedingTrends supabase={supabase} baby={baby} onDay={day => { setDate(day); setView('day') }} />
   </section>
   return <section className="content analytics">
     <button className="back" type="button" onClick={onBack}>← Back</button>
     <div><span className="eyebrow">{baby.name} · Your records</span><h1>Analytics</h1><p>See and explore your records.</p></div>
-    <button className="trends-feature" type="button" onClick={() => setView('trends')}><span><strong>Feeding trends</strong><small>See how feeds change over time</small></span><span>Explore →</span></button>
+    <button className="trends-feature" type="button" onClick={() => setView('trends')}><span><strong>Trends</strong><small>See feeding and diaper changes over time</small></span><span>Explore →</span></button>
     <h2 className="daily-heading">Daily activity</h2>
     <label className="analytics-date">Day<input type="date" value={date} onChange={e => setDate(e.target.value || today())} /></label>
     <DayRecords supabase={supabase} baby={baby} date={date} tab="FEED" />
