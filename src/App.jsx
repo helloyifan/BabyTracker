@@ -1,9 +1,10 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { createClient } from '@supabase/supabase-js'
 import './app.css'
 import HouseholdOnboarding from './features/household/HouseholdOnboarding.jsx'
 import HouseholdSettings from './features/household/HouseholdSettings.jsx'
 import ManageBabies from './features/babies/ManageBabies.jsx'
+import SaveCelebration from './features/celebration/SaveCelebration.jsx'
 const Analytics = lazy(() => import('./Analytics.jsx'))
 
 const supabase = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY)
@@ -27,6 +28,8 @@ export default function App() {
   const [households, setHouseholds] = useState([])
   const [selected, setSelected] = useState('')
   const [page, setPage] = useState('home')
+  const [celebration, setCelebration] = useState(null)
+  const finishCelebration = useCallback(() => setCelebration(null), [])
   const [name, setName] = useState('')
   const [method, setMethod] = useState('')
   const [sides, setSides] = useState('')
@@ -145,7 +148,7 @@ export default function App() {
     const { error: err } = await supabase.from('events').insert({ household_id: baby.household_id, baby_id: baby.id, event_type: 'FEED', occurred_at: timestamp, payload })
     setBusy(false)
     if (err) { setError(err.message); return }
-    setPage('saved')
+    setCelebration('FEED'); setPage('saved')
   }
   async function saveDiaper() {
     if (!baby || busy) return
@@ -157,7 +160,7 @@ export default function App() {
     const { error: err } = await supabase.from('events').insert({ household_id: baby.household_id, baby_id: baby.id, event_type: 'DIAPER', occurred_at: timestamp, payload })
     setBusy(false)
     if (err) { setError(err.message); return }
-    setPage('diaper-saved')
+    setCelebration('DIAPER'); setPage('diaper-saved')
   }
   const title = methods.find(m => m.id === method)?.title
   const back = (target) => <button className="back" type="button" onClick={() => { setError(''); setPage(target) }}>← Back</button>
@@ -181,13 +184,14 @@ export default function App() {
       {page === 'sides' && <section className="content">{back('method')}<div><span className="eyebrow">Breastfeeding · {baby?.name}</span><h1>One breast or both?</h1><p>Choose what worked for this feed.</p></div><div className="choices">{[['one','One breast'],['both','Both breasts']].map(([id,label]) => <button className="choice" key={id} onClick={() => { setSides(id); setPage('duration') }}><span><strong>{label}</strong></span><span className="arrow">›</span></button>)}</div></section>}
       {page === 'volume' && <section className="content">{back('method')}<div><span className="eyebrow">{title} · {baby?.name}</span><h1>How much did baby drink?</h1><p>Slide to choose the amount.</p></div><div className="volume"><div className="volume-value">{volume} <span>mL</span></div><input aria-label="Feeding volume in millilitres" type="range" min="0" max="100" step="5" value={volume} onChange={e => setVolume(Number(e.target.value))} /><div className="range-labels"><span>0 mL</span><span>100 mL</span></div></div><button className="primary" onClick={() => { if (volume <= 0) return setError('Choose an amount greater than zero.'); setError(''); setPage('duration') }}>Continue</button></section>}
       {page === 'duration' && <section className="content">{back(method === 'breastfeeding' ? 'sides' : 'volume')}<div><span className="eyebrow">{title} · {baby?.name}</span><h1>How long was the feed?</h1><p>Pick a time or enter your own.</p></div><div className="time-grid">{[5,10,15,20,30].map(n => <button key={n} className={`time-option ${Number(minutes) === n ? 'selected' : ''}`} aria-pressed={Number(minutes) === n} onClick={() => { setMinutes(String(n)); setError('') }}>{n} min</button>)}</div><label className="manual-label" htmlFor="minutes">Or enter minutes</label><input id="minutes" type="number" min="1" step="1" inputMode="numeric" value={minutes} onChange={e => { setMinutes(e.target.value); setError('') }} placeholder="Minutes" /><button className="primary" onClick={saveFeed} disabled={busy}>{busy ? 'Saving…' : 'Save feeding'}</button></section>}
-      {page === 'saved' && <section className="center"><div className="welcome-icon">✓</div><div><span className="eyebrow">All done</span><h1>Feed logged</h1><p>{title}{method !== 'breastfeeding' ? ` · ${volume} mL` : ''} · {minutes} minutes</p></div><button className="primary" onClick={() => setPage('home')}>Back to home</button></section>}
+      {page === 'saved' && <section className="center"><div className="welcome-icon">✓</div><div><span className="eyebrow">All done</span><h1 role="status">Feed logged</h1><p>{title}{method !== 'breastfeeding' ? ` · ${volume} mL` : ''} · {minutes} minutes</p></div><button className="primary" onClick={() => setPage('home')}>Back to home</button></section>}
       {page === 'diaper' && <section className="content">{back('event-time')}<div><span className="eyebrow">Diaper change · {baby?.name}</span><h1>How was the diaper?</h1><p>Choose an amount for each.</p></div>{[['Pee', pee, setPee], ['Poo', poo, setPoo]].map(([label, value, select]) => <fieldset className="diaper-group" key={label}><legend>{label}</legend><div className="diaper-grid">{['none', 'little', 'medium', 'large'].map(amount => <button type="button" key={amount} className={`time-option ${value === amount ? 'selected' : ''}`} aria-pressed={value === amount} onClick={() => { select(amount); setError('') }}>{amount[0].toUpperCase() + amount.slice(1)}</button>)}</div></fieldset>)}<button className="primary" onClick={() => { if (!pee || !poo) return setError('Choose an amount for pee and poo.'); setError(''); if (pee === 'none' && poo === 'none') { setPage('diaper-empty'); return } setEmptyConfirmed(false); setPage('diaper-note') }}>Continue</button></section>}
       {page === 'diaper-empty' && <section className="content">{back('diaper')}<div><span className="eyebrow">Diaper change · {baby?.name}</span><h1>Log an empty diaper?</h1><p>Both pee and poo are set to None. You can still record a diaper change if that’s what you saw.</p></div><button className="primary" onClick={() => { setEmptyConfirmed(true); setError(''); setPage('diaper-note') }}>Yes, log empty diaper</button><button className="back" onClick={() => { setEmptyConfirmed(false); setPage('diaper') }}>Go back and change amounts</button></section>}
       {page === 'diaper-note' && <section className="content">{back('diaper')}<div><span className="eyebrow">Diaper change · {baby?.name}</span><h1>Anything else to add?</h1><p>A short note is optional.</p></div><label className="manual-label" htmlFor="diaper-note">Comment</label><textarea id="diaper-note" value={diaperNote} onChange={e => setDiaperNote(e.target.value)} maxLength={500} placeholder="Add a note…" rows={4} /><button className="primary" onClick={saveDiaper} disabled={busy}>{busy ? 'Saving…' : 'Save diaper change'}</button></section>}
-      {page === 'diaper-saved' && <section className="center"><div className="welcome-icon">✓</div><div><span className="eyebrow">All done</span><h1>Diaper change logged</h1><p>Pee: {pee} · Poo: {poo}</p></div><button className="primary" onClick={() => setPage('home')}>Back to home</button></section>}
+      {page === 'diaper-saved' && <section className="center"><div className="welcome-icon">✓</div><div><span className="eyebrow">All done</span><h1 role="status">Diaper change logged</h1><p>Pee: {pee} · Poo: {poo}</p></div><button className="primary" onClick={() => setPage('home')}>Back to home</button></section>}
       <footer>{households.length > 0 && page !== 'settings' && <button className="signout settings-link" onClick={() => { setError(''); setPage('settings') }}>Household settings</button>}<button className="signout" onClick={async () => { const { error: err } = await supabase.auth.signOut(); if (err) setError(err.message) }}>Sign out</button></footer>
     </>}
     {error && <p className="error" role="alert">{error}</p>}
+    {celebration && <SaveCelebration kind={celebration} onComplete={finishCelebration} />}
   </div></main>
 }

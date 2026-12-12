@@ -4,3 +4,15 @@
 .row-actions{display:flex;gap:5px;white-space:nowrap}.row-actions button{border:1px solid #d7e3d6;border-radius:9px;background:#fffdf9;min-width:40px;min-height:40px;font-size:18px;color:#456951}.edit-entry{display:flex;flex-direction:column;gap:12px;background:#f3f8f1;border-radius:16px;padding:18px}.edit-entry h2{font-size:18px;margin:0}.edit-entry label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:700;color:#536b59}.edit-entry input,.edit-entry select,.edit-entry textarea{font:inherit;font-size:16px;font-weight:400;color:#293a30;background:#fff;border:1px solid #d7e3d6;border-radius:10px;padding:10px;width:100%}.edit-entry textarea{min-height:80px;resize:vertical}.edit-actions{display:flex;gap:10px}.edit-actions button{min-height:45px;border-radius:10px;padding:10px 14px;font-weight:700}.edit-actions button:first-child{border:1px solid #d7e3d6;background:#fff;color:#456951}.edit-actions .primary{width:auto;flex:1}.delete-confirm{border:0;background:#a73f39;color:#fff;flex:1}.edit-entry .error{margin:0}
 .when-options{border:0;margin:0;padding:0;display:grid;gap:10px}.sr-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.when-choice{display:flex;align-items:center;gap:14px;padding:15px 16px;border:1px solid #e2ebe0;border-radius:15px;background:#f8faf6;cursor:pointer}.when-choice.is-selected{background:#eaf4e9;border-color:#7ca98a}.when-choice input{width:19px;height:19px;accent-color:#4d785d;margin:0}.when-choice strong,.when-choice small{display:block}.when-choice strong{font-size:15px;color:#304a38}.when-choice small{font-size:13px;color:#748477;margin-top:4px}.when-date{display:flex;flex-direction:column;gap:9px;color:#536b59;font-size:13px;font-weight:700}.when-date input{width:100%;min-height:50px;border:1px solid #d7e3d6;background:#fff;border-radius:12px;padding:12px;color:#293a30;font:inherit;font-size:16px}
 .settings-link{margin-right:24px}.household-settings{padding-top:35px;gap:24px}.code-row,.member-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;background:#f4f8f2;border-radius:12px}.code-row strong{font-size:24px;letter-spacing:.18em}.member-row span{overflow-wrap:anywhere}
+
+/* A brief confirmation after a successful save. */
+.app-card { position: relative; overflow: hidden; }
+.save-wipe { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; overflow: hidden; pointer-events: none; background: #d99d87; color: #fffaf6; }
+.save-wipe strong { font-size: 2rem; letter-spacing: -.03em; }
+.save-wipe-emoji { position: absolute; font-size: 2.75rem; }
+.emoji-1 { left: 15%; top: 20%; rotate: -22deg; }
+.emoji-2 { right: 15%; top: 18%; rotate: 20deg; }
+.emoji-3 { left: 12%; bottom: 20%; rotate: 18deg; }
+.emoji-4 { right: 13%; bottom: 22%; rotate: -18deg; }
+.emoji-5 { left: 46%; bottom: 12%; rotate: 12deg; }
+.emoji-6 { right: 38%; top: 10%; rotate: -12deg; }
