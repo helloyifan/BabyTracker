@@ -78,7 +78,7 @@ export default function FeedingTrends({ supabase, baby, onDay }) {
   const number = n => metric === 'average' ? n.toFixed(1) : String(n)
   const switchScale = next => { setScale(next); setOffset(0); setSelected(null) }
   return <div className="trends">
-    <div className="trend-controls" aria-label="Time scale">{[['day','Days'],['week','Weeks'],['month','Months']].map(([id, label]) => <button key={id} type="button" aria-pressed={scale === id} onClick={() => switchScale(id)}>{label}</button>)}</div>
+    <label className="trend-select">Time range <select value={scale} onChange={e => switchScale(e.target.value)}><option value="day">Last 7 days</option><option value="week">Last 8 weeks</option><option value="month">Last 6 months</option></select></label>
     <div className="trend-range"><button type="button" aria-label="Previous period" onClick={() => setOffset(n => n - 1)}>‹</button><span>{format(periods[0].start, { month: 'short', day: 'numeric', year: 'numeric' })} – {format(addDays(periods.at(-1).end, -1), { month: 'short', day: 'numeric', year: 'numeric' })}</span><button type="button" aria-label="Next period" disabled={offset === 0} onClick={() => setOffset(n => n + 1)}>›</button></div>
     <div className="trend-heading"><h2>Feeding over time</h2><div className="trend-controls metric" aria-label="Measure"><button type="button" aria-pressed={metric === 'total'} onClick={() => setMetric('total')}>Total</button><button type="button" aria-pressed={metric === 'average'} onClick={() => setMetric('average')}>Daily average</button></div></div>
     <p>{metric === 'total' ? 'Feeds logged' : 'Average feeds per day with a logged feed'}</p>

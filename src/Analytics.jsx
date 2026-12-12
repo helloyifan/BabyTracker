@@ -22,10 +22,7 @@ const diaperColumns = [
   { header: 'Note', accessorFn: row => row.payload?.notes, cell: info => display(info.getValue()) },
 ]
 
-export default function Analytics({ supabase, baby, onBack }) {
-  const [date, setDate] = useState(today)
-  const [view, setView] = useState('day')
-  const [tab, setTab] = useState('FEED')
+function DayRecords({ supabase, baby, date, tab }) {
   const [rows, setRows] = useState([])
   const [status, setStatus] = useState('loading')
   const [error, setError] = useState('')
@@ -110,16 +107,8 @@ export default function Analytics({ supabase, baby, onBack }) {
     return a
   }, { volume: 0, breast: 0, bottle: 0, other: 0 }), [rows])
 
-  return <section className="content analytics">
-    <button className="back" type="button" onClick={onBack}>← Back</button>
-    <div><span className="eyebrow">{baby.name} · Your records</span><h1>Analytics</h1><p>See the little moments, all together.</p></div>
-    <div className="analytics-tabs" role="tablist" aria-label="Event type">
-      <button role="tab" disabled={working} aria-selected={tab === 'FEED'} onClick={() => setTab('FEED')}>Feeding</button>
-      <button role="tab" disabled={working} aria-selected={tab === 'DIAPER'} onClick={() => setTab('DIAPER')}>Diaper changes</button>
-    </div>
-    {tab === 'FEED' && <div className="analytics-tabs" role="group" aria-label="Analytics view"><button type="button" aria-pressed={view === 'day'} aria-selected={view === 'day'} onClick={() => setView('day')}>Day</button><button type="button" aria-pressed={view === 'trends'} aria-selected={view === 'trends'} onClick={() => setView('trends')}>Trends</button></div>}
-    {tab === 'FEED' && view === 'trends' ? <FeedingTrends supabase={supabase} baby={baby} onDay={day => { setDate(day); setView('day') }} /> : <>
-    <label className="analytics-date">Day<input type="date" disabled={working} value={date} onChange={e => setDate(e.target.value || today())} /></label>
+  return <section className="daily-section">
+    <h2>{tab === 'FEED' ? 'Feeding' : 'Diaper changes'}</h2>
     {status === 'loading' && <p role="status">Loading entries…</p>}
     {status === 'error' && <p className="error" role="alert">Couldn’t load entries: {error}</p>}
     {status === 'ready' && <>
@@ -142,6 +131,24 @@ export default function Analytics({ supabase, baby, onBack }) {
       {!rows.length && <p className="analytics-empty">No {tab === 'FEED' ? 'feedings' : 'diaper changes'} recorded on this day.</p>}
       {tab === 'FEED' && <div className="analytics-summary"><h2>Day’s total</h2><dl><div><dt>Feeds</dt><dd>{rows.length}</dd></div><div><dt>Recorded volume</dt><dd>{totals.volume} mL</dd></div><div><dt>Breastfeeding</dt><dd>{totals.breast}</dd></div><div><dt>Bottle <span>(breast milk or formula)</span></dt><dd>{totals.bottle}</dd></div>{totals.other > 0 && <div><dt>Other / not recorded</dt><dd>{totals.other}</dd></div>}</dl><p>Volume includes recorded amounts only; direct breastfeeding volume isn’t measured here.</p></div>}
     </>}
-    </>}
+  </section>
+}
+
+export default function Analytics({ supabase, baby, onBack }) {
+  const [date, setDate] = useState(today)
+  const [view, setView] = useState('day')
+  if (view === 'trends') return <section className="content analytics">
+    <button className="back" type="button" onClick={() => setView('day')}>← Analytics</button>
+    <div><span className="eyebrow">{baby.name} · Your records</span><h1>Feeding trends</h1><p>See how feeds change over time.</p></div>
+    <FeedingTrends supabase={supabase} baby={baby} onDay={day => { setDate(day); setView('day') }} />
+  </section>
+  return <section className="content analytics">
+    <button className="back" type="button" onClick={onBack}>← Back</button>
+    <div><span className="eyebrow">{baby.name} · Your records</span><h1>Analytics</h1><p>See and explore your records.</p></div>
+    <button className="trends-feature" type="button" onClick={() => setView('trends')}><span><strong>Feeding trends</strong><small>See how feeds change over time</small></span><span>Explore →</span></button>
+    <h2 className="daily-heading">Daily activity</h2>
+    <label className="analytics-date">Day<input type="date" value={date} onChange={e => setDate(e.target.value || today())} /></label>
+    <DayRecords supabase={supabase} baby={baby} date={date} tab="FEED" />
+    <DayRecords supabase={supabase} baby={baby} date={date} tab="DIAPER" />
   </section>
 }
