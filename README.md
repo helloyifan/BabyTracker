@@ -28,6 +28,10 @@ Analytics uses the browser's local calendar day and time zone. The analytics scr
 
 **The app writes to the Supabase project configured in `.env.local`.** Check the target before testing or importing data, and use a test project or authorized test data. The browser client relies on database RLS and functions for access control; hiding a UI control is not a substitute for database permissions.
 
+## Working on features
+
+When completing a new feature, commit its source and related documentation changes to the BabyTracker repository. Keep unrelated local changes out of the commit. Publishing the built site is a separate step.
+
 ## Build and deployment
 
 The source repository is [helloyifan/BabyTracker](https://github.com/helloyifan/BabyTracker). The live app is hosted at [yifandai.ca/baby/](https://yifandai.ca/baby/) as static files in the separate [helloyifan/yfjd01.github.io](https://github.com/helloyifan/yfjd01.github.io) website repository. Pushing BabyTracker source alone does **not** publish the app. The frontend talks directly to the configured Supabase project; the website repository does not host the database.
