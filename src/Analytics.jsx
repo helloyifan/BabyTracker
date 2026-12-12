@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import FeedingTrends from './FeedingTrends.jsx'
 import { flexRender, getCoreRowModel, useReactTable } from '@tanstack/react-table'
 
 const today = () => {
@@ -23,6 +24,7 @@ const diaperColumns = [
 
 export default function Analytics({ supabase, baby, onBack }) {
   const [date, setDate] = useState(today)
+  const [view, setView] = useState('day')
   const [tab, setTab] = useState('FEED')
   const [rows, setRows] = useState([])
   const [status, setStatus] = useState('loading')
@@ -115,6 +117,8 @@ export default function Analytics({ supabase, baby, onBack }) {
       <button role="tab" disabled={working} aria-selected={tab === 'FEED'} onClick={() => setTab('FEED')}>Feeding</button>
       <button role="tab" disabled={working} aria-selected={tab === 'DIAPER'} onClick={() => setTab('DIAPER')}>Diaper changes</button>
     </div>
+    {tab === 'FEED' && <div className="analytics-tabs" role="group" aria-label="Analytics view"><button type="button" aria-pressed={view === 'day'} aria-selected={view === 'day'} onClick={() => setView('day')}>Day</button><button type="button" aria-pressed={view === 'trends'} aria-selected={view === 'trends'} onClick={() => setView('trends')}>Trends</button></div>}
+    {tab === 'FEED' && view === 'trends' ? <FeedingTrends supabase={supabase} baby={baby} onDay={day => { setDate(day); setView('day') }} /> : <>
     <label className="analytics-date">Day<input type="date" disabled={working} value={date} onChange={e => setDate(e.target.value || today())} /></label>
     {status === 'loading' && <p role="status">Loading entries…</p>}
     {status === 'error' && <p className="error" role="alert">Couldn’t load entries: {error}</p>}
@@ -137,6 +141,7 @@ export default function Analytics({ supabase, baby, onBack }) {
       <div className="table-scroll"><table className="analytics-table"><thead>{table.getHeaderGroups().map(group => <tr key={group.id}>{group.headers.map(header => <th key={header.id} scope="col">{flexRender(header.column.columnDef.header, header.getContext())}</th>)}</tr>)}</thead><tbody>{table.getRowModel().rows.map(row => <tr key={row.original.id}>{row.getVisibleCells().map(cell => <td key={cell.id}>{flexRender(cell.column.columnDef.cell ?? cell.column.columnDef.accessorFn, cell.getContext())}</td>)}</tr>)}</tbody></table></div>
       {!rows.length && <p className="analytics-empty">No {tab === 'FEED' ? 'feedings' : 'diaper changes'} recorded on this day.</p>}
       {tab === 'FEED' && <div className="analytics-summary"><h2>Day’s total</h2><dl><div><dt>Feeds</dt><dd>{rows.length}</dd></div><div><dt>Recorded volume</dt><dd>{totals.volume} mL</dd></div><div><dt>Breastfeeding</dt><dd>{totals.breast}</dd></div><div><dt>Bottle <span>(breast milk or formula)</span></dt><dd>{totals.bottle}</dd></div>{totals.other > 0 && <div><dt>Other / not recorded</dt><dd>{totals.other}</dd></div>}</dl><p>Volume includes recorded amounts only; direct breastfeeding volume isn’t measured here.</p></div>}
+    </>}
     </>}
   </section>
 }
