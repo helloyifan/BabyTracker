@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { createClient } from '@supabase/supabase-js'
 import './app.css'
+import HouseholdOnboarding from './features/household/HouseholdOnboarding.jsx'
+import HouseholdSettings from './features/household/HouseholdSettings.jsx'
 const Analytics = lazy(() => import('./Analytics.jsx'))
 
 const supabase = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY)
@@ -50,13 +52,14 @@ export default function App() {
     return () => { mounted = false; data.subscription.unsubscribe() }
   }, [])
 
+  const [refreshKey, setRefreshKey] = useState(0)
   useEffect(() => {
     if (!session) { setBabies([]); setHouseholds([]); setSelected(''); setPage('home'); return }
     let active = true
     async function load() {
       setLoading(true); setError('')
       const [householdResult, babyResult] = await Promise.all([
-        supabase.from('households').select('id, created_at').order('created_at'),
+        supabase.from('households').select('id, name, join_code, created_at').order('created_at'),
         supabase.from('babies').select('id, name, household_id, created_at').order('created_at'),
       ])
       if (!active) return
@@ -66,12 +69,24 @@ export default function App() {
       const saved = localStorage.getItem(`babytracker-selected-${session.user.id}`)
       const initial = babyResult.data.find(b => b.id === saved) || babyResult.data[0]
       setSelected(initial?.id || '')
-      setPage(initial ? 'home' : 'create')
+      setPage(householdResult.data.length ? (initial ? 'home' : 'create') : 'onboarding')
       setLoading(false)
     }
     load()
     return () => { active = false }
-  }, [session?.user?.id])
+  }, [session?.user?.id, refreshKey])
+
+  useEffect(() => {
+    if (!session) return
+    const checkMembership = async () => {
+      const { data, error: err } = await supabase.from('household_members').select('household_id').eq('user_id', session.user.id)
+      if (!err && !data.length && households.length) setRefreshKey(key => key + 1)
+    }
+    window.addEventListener('focus', checkMembership)
+    const timer = setInterval(checkMembership, 15000)
+    return () => { window.removeEventListener('focus', checkMembership); clearInterval(timer) }
+  }, [session?.user?.id, households.length])
+  const refreshHousehold = () => setRefreshKey(key => key + 1)
 
   const baby = babies.find(item => item.id === selected)
   function chooseBaby(id) {
@@ -81,18 +96,13 @@ export default function App() {
     e.preventDefault()
     if (!name.trim() || busy) return
     setBusy(true); setError('')
-    let householdId = householdForNew || households[0]?.id
-    if (!householdId) {
-      const { data, error: err } = await supabase.rpc('create_household')
-      if (err) { setError(err.message); setBusy(false); return }
-      householdId = data; setHouseholds(prev => [...prev, { id: data }])
-    }
+    const householdId = households[0]?.id
+    if (!householdId) { setBusy(false); setPage('onboarding'); return }
     const { data, error: err } = await supabase.from('babies').insert({ household_id: householdId, name: name.trim() }).select('id, name, household_id').single()
     setBusy(false)
     if (err) { setError(err.message); return }
     setBabies(prev => [...prev, data]); setName(''); chooseBaby(data.id)
   }
-  const [householdForNew, setHouseholdForNew] = useState('')
   function beginEvent(kind) {
     setEventKind(kind); setWhen('now'); setEarlier(localDateTime()); setError(''); setPage('event-time')
     if (kind === 'DIAPER') { setPee('none'); setPoo('none'); setDiaperNote(''); setEmptyConfirmed(false) }
@@ -144,7 +154,9 @@ export default function App() {
       <button className="primary google" onClick={async () => { setError(''); const { error: err } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: new URL(import.meta.env.BASE_URL, window.location.origin).href } }); if (err) setError(err.message) }}><span className="google-g">G</span> Continue with Google</button>
       <p className="privacy">A simple space for your family.</p>
     </section> : <>
-      {page === 'create' && <section className="content">{babies.length > 0 && back('select')}<div><span className="eyebrow">Getting started</span><h1>Who are we caring for?</h1><p>Add a baby to start tracking feeds and diapers.</p></div><form onSubmit={createBaby} className="stack"><label htmlFor="baby-name">Baby’s name</label><input id="baby-name" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Riley" maxLength="100" required />{households.length > 1 && <><label htmlFor="household">Household</label><select id="household" value={householdForNew || households[0].id} onChange={e => setHouseholdForNew(e.target.value)}>{households.map((h, i) => <option key={h.id} value={h.id}>Household {i + 1} ({h.id.slice(0, 8)})</option>)}</select></>}<button className="primary" disabled={busy}>{busy ? 'Adding…' : 'Create baby'}</button></form></section>}
+      {page === 'onboarding' && <HouseholdOnboarding supabase={supabase} onChanged={refreshHousehold} />}
+      {page === 'settings' && households[0] && <HouseholdSettings supabase={supabase} household={households[0]} userId={session.user.id} onChanged={refreshHousehold} onBack={() => setPage(baby ? 'home' : 'create')} onAddBaby={() => setPage(babies.length ? 'select' : 'create')} />}
+      {page === 'create' && <section className="content">{back(babies.length > 0 ? 'select' : 'settings')}<div><span className="eyebrow">Getting started</span><h1>Who are we caring for?</h1><p>Add a baby to start tracking feeds and diapers.</p></div><form onSubmit={createBaby} className="stack"><label htmlFor="baby-name">Baby’s name</label><input id="baby-name" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Riley" maxLength="100" required /><button className="primary" disabled={busy}>{busy ? 'Adding…' : 'Create baby'}</button></form></section>}
       {page === 'select' && <section className="content">{baby && back('home')}<div><span className="eyebrow">Your family</span><h1>Choose a baby</h1><p>Who are you tracking today?</p></div><div className="choices">{babies.map(item => <button className="choice" key={item.id} onClick={() => chooseBaby(item.id)}><span className="choice-icon">♡</span><span><strong>{item.name}</strong><small>Household {households.findIndex(h => h.id === item.household_id) + 1}</small></span><span className="arrow">›</span></button>)}<button className="choice" onClick={() => setPage('create')}><span className="choice-icon">+</span><span><strong>Add a baby</strong></span><span className="arrow">›</span></button></div></section>}
       {page === 'home' && baby && <section className="content"><div><span className="eyebrow">A little moment to log</span><h1>What would you like to track?</h1><p>Choose what happened and we’ll keep it simple.</p></div><div className="choices"><button className="choice" onClick={() => beginEvent('FEED')}><span className="choice-icon">◒</span><span><strong>Feeding</strong><small>Breast, breast milk, or formula</small></span><span className="arrow">›</span></button><button className="choice" onClick={() => beginEvent('DIAPER')}><span className="choice-icon">◡</span><span><strong>Diaper change</strong><small>Record what you saw</small></span><span className="arrow">›</span></button><button className="choice" onClick={() => setPage('analytics')}><span className="choice-icon">▤</span><span><strong>Analytics</strong><small>See feedings and diaper changes</small></span><span className="arrow">›</span></button></div></section>}
       {page === 'analytics' && baby && <Suspense fallback={<section className="center"><p>Loading analytics…</p></section>}><Analytics supabase={supabase} baby={baby} onBack={() => setPage('home')} /></Suspense>}
@@ -158,7 +170,7 @@ export default function App() {
       {page === 'diaper-empty' && <section className="content">{back('diaper')}<div><span className="eyebrow">Diaper change · {baby?.name}</span><h1>Log an empty diaper?</h1><p>Both pee and poo are set to None. You can still record a diaper change if that’s what you saw.</p></div><button className="primary" onClick={() => { setEmptyConfirmed(true); setError(''); setPage('diaper-note') }}>Yes, log empty diaper</button><button className="back" onClick={() => { setEmptyConfirmed(false); setPage('diaper') }}>Go back and change amounts</button></section>}
       {page === 'diaper-note' && <section className="content">{back('diaper')}<div><span className="eyebrow">Diaper change · {baby?.name}</span><h1>Anything else to add?</h1><p>A short note is optional.</p></div><label className="manual-label" htmlFor="diaper-note">Comment</label><textarea id="diaper-note" value={diaperNote} onChange={e => setDiaperNote(e.target.value)} maxLength={500} placeholder="Add a note…" rows={4} /><button className="primary" onClick={saveDiaper} disabled={busy}>{busy ? 'Saving…' : 'Save diaper change'}</button></section>}
       {page === 'diaper-saved' && <section className="center"><div className="welcome-icon">✓</div><div><span className="eyebrow">All done</span><h1>Diaper change logged</h1><p>Pee: {pee} · Poo: {poo}</p></div><button className="primary" onClick={() => setPage('home')}>Back to home</button></section>}
-      <footer><button className="signout" onClick={async () => { const { error: err } = await supabase.auth.signOut(); if (err) setError(err.message) }}>Sign out</button></footer>
+      <footer>{households.length > 0 && page !== 'settings' && <button className="signout settings-link" onClick={() => { setError(''); setPage('settings') }}>Household settings</button>}<button className="signout" onClick={async () => { const { error: err } = await supabase.auth.signOut(); if (err) setError(err.message) }}>Sign out</button></footer>
     </>}
     {error && <p className="error" role="alert">{error}</p>}
   </div></main>
