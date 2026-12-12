@@ -7,7 +7,7 @@
 
 /* A brief confirmation after a successful save. */
 .app-card { position: relative; overflow: hidden; }
-.save-wipe { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; overflow: hidden; pointer-events: none; background: #d99d87; color: #fffaf6; }
+.save-wipe { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; overflow: hidden; pointer-events: none; background: #b5e1c4; color: #345342; }
 .save-wipe strong { font-size: 2rem; letter-spacing: -.03em; }
 .save-wipe-emoji { position: absolute; font-size: 2.75rem; }
 .emoji-1 { left: 15%; top: 20%; rotate: -22deg; }
@@ -16,3 +16,11 @@
 .emoji-4 { right: 13%; bottom: 22%; rotate: -18deg; }
 .emoji-5 { left: 46%; bottom: 12%; rotate: 12deg; }
 .emoji-6 { right: 38%; top: 10%; rotate: -12deg; }
+
+.save-wipe-diaper { background: #d6ae8d; color: #493327; }
+.save-confetti { position: absolute; inset: 0; pointer-events: none; }
+.confetti-piece { position: absolute; left: 50%; top: 48%; width: 9px; height: 16px; border-radius: 2px; background: #e9a65f; }
+.confetti-piece:nth-child(4n+2) { background: #f4e9a3; }
+.confetti-piece:nth-child(4n+3) { background: #dc8491; }
+.confetti-piece:nth-child(4n) { background: #7faad1; }
+.save-wipe-diaper .confetti-piece { background: transparent; width: auto; height: auto; font-size: 25px; line-height: 1; }
