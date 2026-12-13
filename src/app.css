@@ -26,3 +26,6 @@
 .confetti-piece:nth-child(4n+3) { background: #dc8491; }
 .confetti-piece:nth-child(4n) { background: #7faad1; }
 .save-wipe .confetti-piece { background: transparent; width: auto; height: auto; font-size: 25px; line-height: 1; }
+
+.recent-event{background:#edf5ec;border:1px solid #e2ebe0;border-radius:14px;padding:13px 15px;color:#405e48;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.recent-event strong{display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#63836b;margin-bottom:3px}
